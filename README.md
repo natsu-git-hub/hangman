@@ -393,7 +393,7 @@ right more often.
 
 Different players make different mistakes, so ask all of them and average their answers.
 Averaging just the three best networks took the validation score from 67.6% to 70.4%.
-Then we added the n-gram, which is weaker than any of the three:
+Then we added the n-gram, which scores lower than any of the three on the test words:
 
 ![Win rate by the n-gram's share of the vote](visuals/figures/ensemble.png)
 
