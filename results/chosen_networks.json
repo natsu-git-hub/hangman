@@ -1,0 +1,38 @@
+{
+ "MLP": {
+  "settings": {
+   "size": 256,
+   "dropout": 0.1,
+   "question": "blanks"
+  },
+  "epochs": 60,
+  "validation": 0.5916496945010183
+ },
+ "CNN": {
+  "settings": {
+   "size": 256,
+   "dropout": 0.0,
+   "question": "blanks"
+  },
+  "epochs": 30,
+  "validation": 0.6761710794297352
+ },
+ "GRU": {
+  "settings": {
+   "size": 256,
+   "dropout": 0.0,
+   "question": "blanks"
+  },
+  "epochs": 60,
+  "validation": 0.653428377460964
+ },
+ "Transformer": {
+  "settings": {
+   "size": 128,
+   "dropout": 0.1,
+   "question": "blanks"
+  },
+  "epochs": 60,
+  "validation": 0.6490156143923965
+ }
+}

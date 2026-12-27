@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.DS_Store
+# Trained networks (268 MB) and logs. run_all.sh makes both again
+results/models/
+results/logs/

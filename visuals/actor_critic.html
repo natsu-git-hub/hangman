@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Actor-critic, visually</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--grid:#e1e0d9;--axis:#c3c2b7;--border:rgba(11,11,11,.10);--actor:#2a78d6;--critic:#eb6834;--neg:#e34948;--neutral:#f0efec}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--grid:#2c2c2a;--axis:#383835;--border:rgba(255,255,255,.10);--actor:#3987e5;--critic:#d95926;--neg:#e66767;--neutral:#383835}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:960px;margin:auto;padding:28px 18px 60px}h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:0 0 4px}p{margin:6px 0;color:var(--ink2)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin:18px 0}
+.note{font-size:13px;color:var(--muted)}
+button{font:inherit;font-size:14px;padding:6px 12px;border-radius:8px;border:1px solid var(--axis);background:var(--surface);color:var(--ink);cursor:pointer}button:hover{border-color:var(--ink2)}button:focus-visible,input:focus-visible,tr:focus-visible{outline:2px solid var(--actor);outline-offset:2px}button[disabled]{opacity:.45;cursor:default}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.board{font:700 30px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.18em}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media(max-width:720px){.two{grid-template-columns:1fr}}
+.panel h3{font-size:15px;margin:0 0 8px}.tag{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.bar-row{display:grid;grid-template-columns:30px 1fr 46px;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.track{height:14px;background:var(--neutral);border-radius:4px;overflow:hidden}.fill{height:100%;border-radius:4px;background:var(--muted);transition:width .35s}
+.fill.pick{background:var(--actor)}.val{text-align:right;font-variant-numeric:tabular-nums}
+.gauge{height:22px;background:var(--neutral);border-radius:4px;overflow:hidden}.gauge div{height:100%;background:var(--critic);border-radius:4px;transition:width .35s}
+.big{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums}
+.result{font-weight:600;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}th{text-align:left;color:var(--muted);font-weight:500;border-bottom:1px solid var(--axis);padding:5px 6px}td{padding:5px 6px;border-bottom:1px solid var(--grid)}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--neutral)}tr.sel{background:var(--neutral);font-weight:600}.scroll{overflow-x:auto}
+.adv{display:grid;grid-template-columns:1fr 2px 1fr;align-items:center;min-width:110px}.adv i{display:block;height:12px;border-radius:4px;transition:width .25s}.adv .n{justify-self:end;background:var(--neg)}.adv .p{background:var(--actor)}.adv b{height:18px;background:var(--axis)}
+input[type=range]{width:220px;accent-color:var(--actor)}
+.loop{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}@media(max-width:720px){.loop{grid-template-columns:1fr 1fr}}
+.stage{border:1.5px solid var(--grid);border-radius:10px;padding:12px;font-size:14px;color:var(--ink2);transition:border-color .2s,background .2s;cursor:pointer;background:none;text-align:left}.stage b{display:block;color:var(--ink);margin-bottom:2px}.stage.on{border-color:var(--ink);background:var(--neutral)}
+.diagram{width:100%;height:auto;display:block}.diagram text{font:14px system-ui,sans-serif;fill:var(--ink)}.diagram .sub{font-size:12px;fill:var(--ink2)}.diagram .box{fill:var(--surface);stroke:var(--axis);stroke-width:1.5}.diagram .flow{fill:none;stroke:var(--muted);stroke-width:1.5;marker-end:url(#arrow)}
+.stats{display:flex;gap:28px;flex-wrap:wrap;margin:10px 0}.stats div span{display:block;font-size:13px;color:var(--muted)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--ink2);margin-bottom:4px}.swatch{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.chart-wrap{position:relative}.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.14);display:none;white-space:nowrap}.tip strong{color:var(--ink)}
+svg.chart text{font-size:12px;fill:var(--muted)}
+</style></head><body><main>
+<h1>Actor-critic, visually</h1>
+<p>Walk through one game, see how the player learns from it, then watch a tiny real player learn.</p>
+
+<section class="card"><h2>The big picture</h2>
+<svg class="diagram" viewBox="0 0 900 210" role="img" aria-label="The board goes into a shared reader. The reader feeds the actor, which picks a letter, and the critic, which estimates the chance of winning. The game gives a new board and eventually a result, which teaches both.">
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#898781"/></marker></defs>
+<rect class="box" x="10" y="70" width="130" height="66" rx="10"/><text x="75" y="98" text-anchor="middle">Board</text><text class="sub" x="75" y="118" text-anchor="middle">s _ _ _ e r</text>
+<rect class="box" x="190" y="70" width="140" height="66" rx="10"/><text x="260" y="98" text-anchor="middle">Reader (GRU)</text><text class="sub" x="260" y="118" text-anchor="middle">sums up the board</text>
+<rect class="box" x="400" y="10" width="190" height="66" rx="10" style="stroke:var(--actor);stroke-width:2.5"/><text x="495" y="38" text-anchor="middle">Actor</text><text class="sub" x="495" y="58" text-anchor="middle">"Which letter should I try?"</text>
+<rect class="box" x="400" y="130" width="190" height="66" rx="10" style="stroke:var(--critic);stroke-width:2.5"/><text x="495" y="158" text-anchor="middle">Critic</text><text class="sub" x="495" y="178" text-anchor="middle">"What are my chances here?"</text>
+<rect class="box" x="680" y="70" width="200" height="66" rx="10"/><text x="780" y="98" text-anchor="middle">Compare: result vs estimate</text><text class="sub" x="780" y="118" text-anchor="middle">"better or worse than expected?"</text>
+<path class="flow" d="M140 103H188"/><path class="flow" d="M330 90L398 52"/><path class="flow" d="M330 116L398 154"/><path class="flow" d="M590 43C640 43 650 80 678 90"/><path class="flow" d="M590 163C640 163 650 130 678 116"/>
+</svg>
+<p>The actor plays. The critic doesn't play; it only forecasts. The difference between what happened and the forecast teaches them both.</p></section>
+
+<section class="card"><h2>1. Watch one game</h2><p>The secret word is <b>sniper</b>. Step through it. <span class="note">The probabilities and estimates here are made up to show the idea.</span></p>
+<div class="board" id="board"></div><div id="turnText" class="result"></div>
+<div class="controls"><button id="prev">← Back</button><button id="next">Next →</button><button id="auto">▶ Play</button><button id="restart">Restart</button></div>
+<div class="two"><div class="panel"><h3><span class="tag" style="background:var(--actor)"></span>Actor: chance of picking each letter</h3><div id="actorBars"></div><p class="note">It picks at random using these chances. That's its exploration, which is why it sometimes takes a weaker letter.</p></div>
+<div class="panel"><h3><span class="tag" style="background:var(--critic)"></span>Critic: chance of winning from here</h3><div class="big" id="criticNum"></div><div class="gauge"><div id="criticFill"></div></div><p class="note" id="criticNote"></p></div></div></section>
+
+<section class="card"><h2>2. Judge every guess</h2><p>After the game, it works backwards from the result and asks of each guess: did it go <b>better or worse than the critic expected?</b> That's the <b>advantage</b>.</p>
+<div class="controls"><label for="mix">How much to rely on the final result: <b id="mixVal"></b></label><input id="mix" type="range" min="0" max="1" step="0.1" value="0.9"><button id="mix0">Next board only (0)</button><button id="mix9">Our code (0.9)</button><button id="mix1">Final result only (1)</button></div>
+<div class="scroll"><table><thead><tr><th>Board</th><th>Guess</th><th>Right?</th><th>Estimate</th><th>Target</th><th>Advantage</th><th style="text-align:center">Worse ← → Better</th></tr></thead><tbody id="judge"></tbody></table></div>
+<p id="mixExplain" class="result" style="margin-top:10px"></p><p class="note">Target = (1 − setting) × estimate for the next board + setting × target for the next guess. The last guess's target is the result: 1 for a win, 0 for a loss. Click a row to use it in part 3.</p></section>
+
+<section class="card"><h2>3. One update</h2><p>Here's what learning does to the guess you selected above.</p>
+<div class="two"><div class="panel"><h3><span class="tag" style="background:var(--actor)"></span>Actor: before → after</h3><div id="updateBars"></div></div>
+<div class="panel"><h3><span class="tag" style="background:var(--critic)"></span>Critic: before → after</h3><div class="big" id="criticUpdate"></div><p id="updateText"></p></div></div>
+<p class="note">Both changes are greatly exaggerated so you can see them. Real steps are tiny, are averaged over all the games in a batch, and change the shared network instead of one entry.</p></section>
+
+<section class="card"><h2>The training loop</h2><p>Our real player repeats these four steps 2,000 times when starting from scratch. Click a step, or press play.</p>
+<div class="controls"><button id="loopPlay">▶ Play loop</button></div>
+<div class="loop" id="loop"></div><p id="loopText" class="result" style="margin-top:12px"></p></section>
+
+<section class="card"><h2>4. See a real one learn</h2><p>This is genuinely training in your browser, with no made-up numbers. It's a tiny version: 19 three-letter words and 3 lives, so it can learn in seconds. It keeps a table of boards in place of a neural network, but the actor-critic steps are the same.</p>
+<div class="controls"><button id="run">▶ Train</button><button id="reset">Start over</button></div>
+<div class="stats"><div><span>Games played</span><b class="big" id="played">0</b></div><div><span>Win rate, top choices only</span><b class="big" id="greedy">–</b></div></div>
+<div class="two"><div class="panel"><div class="legend"><span><i class="swatch" style="background:var(--actor)"></i>Win rate while exploring</span><span><i class="swatch" style="background:var(--critic)"></i>Critic's estimate at game start</span></div><div class="chart-wrap"><svg class="chart" id="chart" width="100%" viewBox="0 0 520 260" role="img" aria-label="Win rate and critic estimate over games played" tabindex="0"></svg><div class="tip" id="tip"></div></div></div>
+<div class="panel"><h3>Actor's first guess on a blank board</h3><div id="firstBars"></div><p class="note">It starts out treating every letter the same. Watch which ones it settles on. Different runs can settle on different letters.</p></div></div>
+<details style="margin-top:10px"><summary class="note">Show these numbers as a table</summary><div class="scroll"><table><thead><tr><th>Games</th><th>Win rate while exploring</th><th>Critic's estimate</th></tr></thead><tbody id="histTable"></tbody></table></div></details>
+</section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);const pct=x=>Math.round(x*100)+"%";
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+/* ---- Worked example (illustrative numbers) ---- */
+const GAME=[
+{board:"______",guess:"e",est:.55,probs:{e:.32,s:.2,a:.14,i:.12}},
+{board:"____e_",guess:"d",est:.60,probs:{r:.3,s:.2,d:.18,t:.11}},
+{board:"____e_",guess:"r",est:.48,probs:{r:.38,s:.22,t:.12,l:.09}},
+{board:"____er",guess:"t",est:.58,probs:{s:.26,t:.2,i:.17,a:.13}},
+{board:"____er",guess:"s",est:.45,probs:{s:.3,i:.25,a:.16,l:.1}},
+{board:"s___er",guess:"i",est:.62,probs:{i:.36,a:.22,u:.14,o:.11}},
+{board:"s_i_er",guess:"n",est:.78,probs:{n:.34,l:.2,p:.15,c:.1}},
+{board:"sni_er",guess:"p",est:.90,probs:{p:.62,f:.14,c:.12,v:.06}}];
+const WORD="sniper";let step=0,timer=null,selected=1;
+function bars(target,entries,pick,fmt=pct){target.replaceChildren();for(const[c,v]of entries){const r=el("div","bar-row");r.append(el("span","",c));const t=el("div","track"),f=el("div","fill"+(c===pick?" pick":""));f.style.width=Math.min(100,v*100)+"%";t.append(f);r.append(t,el("span","val",fmt(v)));target.append(r)}}
+function drawStep(){const done=step>=GAME.length,t=GAME[Math.min(step,GAME.length-1)];
+ $("board").textContent=done?WORD:t.board;$("prev").disabled=step===0;$("next").disabled=done;
+ if(done){$("turnText").textContent="Won with 2 wrong guesses. Result = 1. Now scroll to part 2.";$("criticNum").textContent="Game over";$("criticFill").style.width="100%";$("criticNote").textContent="The real result is now known, so each estimate can be checked against it.";bars($("actorBars"),Object.entries(t.probs),t.guess);return}
+ const right=WORD.includes(t.guess);$("turnText").textContent=`Turn ${step+1}: the actor picks "${t.guess}", which is ${right?"right":"WRONG"}.`;
+ bars($("actorBars"),Object.entries(t.probs),t.guess);$("criticNum").textContent=pct(t.est);$("criticFill").style.width=t.est*100+"%";
+ const prev=step?GAME[step-1].est:null;$("criticNote").textContent=prev===null?"Its first estimate for this game.":`It was ${pct(prev)} before the last guess, so its confidence went ${t.est>prev?"up":"down"}.`}
+function stopAuto(){clearInterval(timer);timer=null;$("auto").textContent="▶ Play"}
+$("next").onclick=()=>{stopAuto();step=Math.min(GAME.length,step+1);drawStep()};$("prev").onclick=()=>{stopAuto();step=Math.max(0,step-1);drawStep()};$("restart").onclick=()=>{stopAuto();step=0;drawStep()};
+$("auto").onclick=()=>{if(timer)return stopAuto();if(step>=GAME.length)step=0;drawStep();$("auto").textContent="⏸ Pause";timer=setInterval(()=>{step++;drawStep();if(step>=GAME.length)stopAuto()},1500)};
+/* ---- Targets and advantage: same sum as judge() in players/rl.py ---- */
+function targets(mix){const n=GAME.length,out=Array(n);out[n-1]=1;for(let i=n-2;i>=0;i--)out[i]=(1-mix)*GAME[i+1].est+mix*out[i+1];return out}
+function drawJudge(){const mix=+$("mix").value;$("mixVal").textContent=mix.toFixed(1);const T=targets(mix),body=$("judge");body.replaceChildren();
+ GAME.forEach((g,i)=>{const adv=T[i]-g.est,tr=el("tr",i===selected?"sel":"");tr.tabIndex=0;const right=WORD.includes(g.guess);
+  [g.board,g.guess,right?"yes":"NO",g.est.toFixed(2),T[i].toFixed(2),(adv>=0?"+":"−")+Math.abs(adv).toFixed(2)].forEach(v=>tr.append(el("td","",v)));
+  const c=el("td"),a=el("div","adv"),nw=el("div"),pw=el("div"),ni=el("i","n"),pi=el("i","p");ni.style.width=Math.min(100,Math.max(0,-adv)/.6*100)+"%";pi.style.width=Math.min(100,Math.max(0,adv)/.6*100)+"%";nw.style.display="grid";nw.append(ni);pw.append(pi);a.append(nw,el("b"),pw);c.append(a);tr.append(c);
+  const choose=()=>{selected=i;drawJudge()};tr.onclick=choose;tr.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose()}};body.append(tr)});
+ const d=T[1]-GAME[1].est;$("mixExplain").textContent=mix>=.5?`Look at the wrong guess "d": its advantage is ${d>=0?"+":"−"}${Math.abs(d).toFixed(2)}. It's being credited for a win it didn't help with. One game can't fix this. Over thousands of games, a weak guess on this board leads to fewer wins than the critic expects, and its average turns negative.`:`Look at the wrong guess "d": its advantage is ${d>=0?"+":"−"}${Math.abs(d).toFixed(2)}. It's judged mostly on the next board, so it's punished straight away, even though the game was won. The cost: this leans on the critic being right.`;
+ drawUpdate(T)}
+$("mix").oninput=drawJudge;[["mix0",0],["mix9",.9],["mix1",1]].forEach(([id,v])=>$(id).onclick=()=>{$("mix").value=v;drawJudge()});
+/* One exaggerated update: the usual softmax step on the letter probabilities */
+function drawUpdate(T){const g=GAME[selected],adv=T[selected]-g.est,STEP=1.5,es=Object.entries(g.probs),rest=1-es.reduce((s,[,p])=>s+p,0),all=[...es,["other",rest]],pickP=g.probs[g.guess];
+ const logits=all.map(([c,p])=>Math.log(p)+(STEP*adv)*((c===g.guess?1:0)-p)),sum=logits.reduce((s,l)=>s+Math.exp(l),0),after=logits.map(l=>Math.exp(l)/sum);
+ const box=$("updateBars");box.replaceChildren();es.forEach(([c,p],i)=>{const r=el("div","bar-row");r.style.gridTemplateColumns="30px 1fr 90px";r.append(el("span","",c));const t=el("div","track"),f=el("div","fill"+(c===g.guess?" pick":""));f.style.width=after[i]*100+"%";t.append(f);r.append(t,el("span","val",`${pct(p)} → ${pct(after[i])}`));box.append(r)});
+ const v2=g.est+.5*(T[selected]-g.est);$("criticUpdate").textContent=`${pct(g.est)} → ${pct(v2)}`;
+ $("updateText").textContent=`On ${g.board}, guess "${g.guess}" had advantage ${(adv>=0?"+":"−")+Math.abs(adv).toFixed(2)}, so it becomes ${adv>=0?"more":"less"} likely next time. The critic moves its estimate towards the target of ${T[selected].toFixed(2)}.`}
+/* ---- Training loop ---- */
+const STAGES=[["1. Play","512 games","It samples guesses from the actor's chances, and no learning happens yet. It only records each board, guess and result."],["2. Forecast","Critic rates each board","For every recorded board, the critic gives its current chance of winning."],["3. Compare","Target − estimate","It works backwards from each result to get a target for each guess. The advantage is the target minus the estimate."],["4. Update","Nudge both","Actor: guesses with a positive advantage become more likely, and negative ones less likely, with a small bonus for staying curious. Critic: estimates move towards the targets. Then the games are thrown away and it starts again with the improved player."]];
+let stage=0,loopTimer=null;const loop=$("loop");STAGES.forEach(([t,s],i)=>{const b=el("button","stage");b.append(el("b","",t),document.createTextNode(s));b.onclick=()=>{stopLoop();stage=i;drawLoop()};loop.append(b)});
+function drawLoop(){[...loop.children].forEach((b,i)=>b.classList.toggle("on",i===stage));$("loopText").textContent=STAGES[stage][2]}
+function stopLoop(){clearInterval(loopTimer);loopTimer=null;$("loopPlay").textContent="▶ Play loop"}
+$("loopPlay").onclick=()=>{if(loopTimer)return stopLoop();$("loopPlay").textContent="⏸ Pause";loopTimer=setInterval(()=>{stage=(stage+1)%4;drawLoop()},2400)};
+/* ---- A real tiny actor-critic. Table instead of a network; same learning steps ---- */
+const WORDS="cat bat hat mat rat sat can man pan ran cap map tap cot hot pot cut hut rut".split(" "),LIVES=3,MIX=.9,ALPHA=[...new Set(WORDS.join(""))].sort();
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function makeAgent(seed,lrA=.15,lrC=.05){const rand=rng(seed),actor=new Map(),critic=new Map();
+ const logits=k=>{if(!actor.has(k))actor.set(k,Object.fromEntries(ALPHA.map(c=>[c,0])));return actor.get(k)},value=k=>critic.has(k)?critic.get(k):.5;
+ const probs=(k,g)=>{const l=logits(k),o=ALPHA.filter(c=>!g.includes(c)),e=o.map(c=>Math.exp(l[c])),s=e.reduce((a,b)=>a+b,0);return o.map((c,i)=>[c,e[i]/s])};
+ const key=(w,g)=>[...w].map(c=>g.includes(c)?c:"_").join("")+"|"+[...g].sort().join("");
+ const won=(w,g)=>[...w].every(c=>g.includes(c));
+ function game(w){const g=[],turns=[];let wr=0;while(!won(w,g)&&wr<LIVES){const k=key(w,g),p=probs(k,g);let r=rand(),a=p[p.length-1][0];for(const[c,q]of p){if((r-=q)<0){a=c;break}}turns.push({k,a,g:[...g]});g.push(a);if(!w.includes(a))wr++}return{turns,won:won(w,g)}}
+ function learn({turns,won:w}){let t=w?1:0;for(let i=turns.length-1;i>=0;i--){const{k,a,g}=turns[i];if(i<turns.length-1)t=(1-MIX)*value(turns[i+1].k)+MIX*t;const v=value(k),adv=t-v;critic.set(k,v+lrC*(t-v));const l=logits(k);for(const[c,q]of probs(k,g))l[c]+=lrA*adv*((c===a?1:0)-q)}}
+ function best(w){const g=[];let wr=0;while(!won(w,g)&&wr<LIVES){const a=probs(key(w,g),g).reduce((b,x)=>x[1]>b[1]?x:b)[0];g.push(a);if(!w.includes(a))wr++}return won(w,g)}
+ return{rand,game,learn,best,probs,value};}
+let agent,played=0,hist=[],winsInWindow=0,raf=null,seed=3;const WINDOW=1000,TOTAL=40000,PER_FRAME=150;
+function resetSim(){if(raf){cancelAnimationFrame(raf);raf=null}agent=makeAgent(seed);played=0;hist=[];winsInWindow=0;$("run").textContent="▶ Train";drawSim()}
+function tick(){for(let i=0;i<PER_FRAME&&played<TOTAL;i++){const r=agent.game(WORDS[Math.floor(agent.rand()*WORDS.length)]);agent.learn(r);winsInWindow+=r.won;played++;if(played%WINDOW===0){hist.push({x:played,win:winsInWindow/WINDOW,est:agent.value("___|")});winsInWindow=0}}drawSim();if(played<TOTAL&&raf!==null)raf=requestAnimationFrame(tick);else{raf=null;$("run").textContent=played>=TOTAL?"Finished":"▶ Train"}}
+$("run").onclick=()=>{if(played>=TOTAL)return;if(raf){cancelAnimationFrame(raf);raf=null;$("run").textContent="▶ Train"}else{$("run").textContent="⏸ Pause";raf=0;raf=requestAnimationFrame(tick)}};
+$("reset").onclick=()=>{seed++;resetSim()};
+const M={l:40,r:12,t:10,b:30},W=520,H=260,sx=x=>M.l+(x/TOTAL)*(W-M.l-M.r),sy=y=>H-M.b-y*(H-M.t-M.b);
+function svgEl(n,a,t){const e=document.createElementNS("http://www.w3.org/2000/svg",n);for(const k in a)e.setAttribute(k,a[k]);if(t!==undefined)e.textContent=t;return e}
+function drawChart(hover){const s=$("chart");s.replaceChildren();for(const y of[0,.25,.5,.75,1]){s.append(svgEl("line",{x1:M.l,x2:W-M.r,y1:sy(y),y2:sy(y),stroke:y?"var(--grid)":"var(--axis)"}),svgEl("text",{x:M.l-6,y:sy(y)+4,"text-anchor":"end"},pct(y)))}
+ for(const x of[0,10000,20000,30000,40000])s.append(svgEl("text",{x:sx(x),y:H-10,"text-anchor":x?(x===TOTAL?"end":"middle"):"start"},x?(x/1000)+"k games":"0"));
+ for(const[key,color]of[["win","var(--actor)"],["est","var(--critic)"]]){if(hist.length<2)continue;s.append(svgEl("polyline",{points:hist.map(h=>sx(h.x)+","+sy(h[key])).join(" "),fill:"none",stroke:color,"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}))}
+ if(hover){s.append(svgEl("line",{x1:sx(hover.x),x2:sx(hover.x),y1:M.t,y2:H-M.b,stroke:"var(--muted)"}));for(const[key,color]of[["win","var(--actor)"],["est","var(--critic)"]])s.append(svgEl("circle",{cx:sx(hover.x),cy:sy(hover[key]),r:4,fill:color,stroke:"var(--surface)","stroke-width":2}))}}
+function drawSim(){$("played").textContent=played.toLocaleString();$("greedy").textContent=played?pct(WORDS.filter(agent.best).length/WORDS.length):"–";drawChart();
+ bars($("firstBars"),agent.probs("___|",[]).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)).slice(0,6),null);
+ const tb=$("histTable");tb.replaceChildren();hist.filter(h=>h.x%5000===0).forEach(h=>{const tr=el("tr");[h.x.toLocaleString(),pct(h.win),pct(h.est)].forEach(v=>tr.append(el("td","",v)));tr.style.cursor="default";tb.append(tr)})}
+const chart=$("chart"),tip=$("tip");
+function showTip(h){if(!h)return;drawChart(h);tip.replaceChildren();const a=el("div");a.append(el("strong","",pct(h.win)),document.createTextNode(" win rate while exploring"));const b=el("div");b.append(el("strong","",pct(h.est)),document.createTextNode(" critic's estimate"));tip.append(el("div","note",h.x.toLocaleString()+" games"),a,b);tip.style.display="block";const box=chart.getBoundingClientRect(),px=sx(h.x)/W*box.width;tip.style.left=Math.max(0,Math.min(box.width-tip.offsetWidth,px+10))+"px";tip.style.top="10px"}
+chart.addEventListener("pointermove",e=>{if(!hist.length)return;const box=chart.getBoundingClientRect(),x=(e.clientX-box.left)/box.width*W,g=(x-M.l)/(W-M.l-M.r)*TOTAL;showTip(hist.reduce((b,h)=>Math.abs(h.x-g)<Math.abs(b.x-g)?h:b))});
+chart.addEventListener("pointerleave",()=>{tip.style.display="none";drawChart()});
+chart.addEventListener("focus",()=>showTip(hist[hist.length-1]));chart.addEventListener("blur",()=>{tip.style.display="none";drawChart()});
+drawStep();drawJudge();drawLoop();resetSim();
+</script></body></html>
